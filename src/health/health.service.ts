@@ -18,6 +18,7 @@ import {
 import {
   HealthEntriesRepository,
   type HealthEntryInput,
+  type RecurrenceUnit,
 } from './repositories/health-entries.repository';
 import { RemindersService } from './reminders.service';
 import { PlanLimitsService } from '../subscriptions/plan-limits.service';
@@ -247,13 +248,12 @@ export class HealthService {
   async createHealthEntry(
     userId: number,
     animalId: number,
-    input: HealthEntryInput & { recurrenceMonths?: number },
+    input: HealthEntryInput,
   ) {
     await this.animalsService.findAndAssertAccess(userId, animalId);
-    const nextReminderDate = this.resolveNextReminderDate(input);
     return this.healthEntriesRepository.create(animalId, {
       ...input,
-      nextReminderDate,
+      nextReminderDate: this.resolveNextReminderDate(input),
     });
   }
 
@@ -261,12 +261,13 @@ export class HealthService {
     userId: number,
     animalId: number,
     entryId: number,
-    input: Partial<HealthEntryInput> & { recurrenceMonths?: number },
+    input: Partial<HealthEntryInput>,
   ) {
     await this.animalsService.findAndAssertAccess(userId, animalId);
     const entry = await this.getOwnedEntry(animalId, entryId);
-    const { recurrenceMonths, ...updateInput } = input;
-    if (recurrenceMonths) {
+    const updateInput = { ...input };
+    // La recurrence ou la date de depart a bouge : on recalcule la prochaine echeance.
+    if ('recurrenceInterval' in input || 'scheduledDate' in input) {
       updateInput.nextReminderDate = this.resolveNextReminderDate({
         ...entry,
         ...input,
@@ -289,17 +290,18 @@ export class HealthService {
     return entry;
   }
 
+  /**
+   * Une echeance recurrente est rappelee a sa date prevue, puis reprogrammee par le scheduler.
+   * Sans recurrence on garde la date de rappel explicite si l'utilisateur en a saisi une.
+   */
   private resolveNextReminderDate(input: {
     scheduledDate: string;
-    recurrenceMonths?: number;
+    recurrenceInterval?: number | null;
+    recurrenceUnit?: RecurrenceUnit | null;
     nextReminderDate?: string | null;
   }): string | null {
-    if (input.recurrenceMonths) {
-      const next = this.remindersService.calculateNextReminderDate(
-        new Date(input.scheduledDate),
-        input.recurrenceMonths,
-      );
-      return next ? next.toISOString().slice(0, 10) : null;
+    if (input.recurrenceInterval) {
+      return input.scheduledDate.slice(0, 10);
     }
     return input.nextReminderDate ?? null;
   }

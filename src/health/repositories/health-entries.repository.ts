@@ -5,6 +5,7 @@ import { DATABASE_POOL } from '../../database/database.constants';
 export type HealthEntryType =
   | 'vaccin'
   | 'vermifuge'
+  | 'antiparasitaire'
   | 'rdv_veto'
   | 'osteo'
   | 'dentiste_equin'
@@ -12,6 +13,8 @@ export type HealthEntryType =
   | 'autre';
 
 export type HealthEntryStatus = 'prevu' | 'fait';
+
+export type RecurrenceUnit = 'jour' | 'mois';
 
 export interface HealthEntry {
   id: number;
@@ -24,6 +27,9 @@ export interface HealthEntry {
   report: string | null;
   price: number | null;
   nextReminderDate: string | null;
+  /** null = echeance ponctuelle. Sinon le rappel se reprogramme tous les N jours/mois. */
+  recurrenceInterval: number | null;
+  recurrenceUnit: RecurrenceUnit | null;
 }
 
 export interface HealthEntryInput {
@@ -35,12 +41,15 @@ export interface HealthEntryInput {
   report?: string | null;
   price?: number | null;
   nextReminderDate?: string | null;
+  recurrenceInterval?: number | null;
+  recurrenceUnit?: RecurrenceUnit | null;
 }
 
 const SELECT_FIELDS = `
   id, animal_id AS animalId, type, custom_type_label AS customTypeLabel,
   scheduled_date AS scheduledDate, scheduled_time AS scheduledTime, status, report, price,
-  next_reminder_date AS nextReminderDate
+  next_reminder_date AS nextReminderDate,
+  recurrence_interval AS recurrenceInterval, recurrence_unit AS recurrenceUnit
 `;
 
 @Injectable()
@@ -85,8 +94,9 @@ export class HealthEntriesRepository {
   ): Promise<HealthEntry> {
     const [result] = await this.pool.query<ResultSetHeader>(
       `INSERT INTO health_entries
-        (animal_id, type, custom_type_label, scheduled_date, scheduled_time, status, report, price, next_reminder_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (animal_id, type, custom_type_label, scheduled_date, scheduled_time, status, report, price,
+         next_reminder_date, recurrence_interval, recurrence_unit)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         animalId,
         input.type,
@@ -97,6 +107,8 @@ export class HealthEntriesRepository {
         input.report ?? null,
         input.price ?? null,
         input.nextReminderDate ?? null,
+        input.recurrenceInterval ?? null,
+        input.recurrenceUnit ?? null,
       ],
     );
     return (await this.findById(result.insertId))!;
@@ -115,6 +127,8 @@ export class HealthEntriesRepository {
       report: 'report',
       price: 'price',
       nextReminderDate: 'next_reminder_date',
+      recurrenceInterval: 'recurrence_interval',
+      recurrenceUnit: 'recurrence_unit',
     };
     const fields: string[] = [];
     const values: unknown[] = [];
@@ -147,10 +161,11 @@ export class HealthEntriesRepository {
       `SELECT
          he.id, he.animal_id AS animalId, he.type, he.custom_type_label AS customTypeLabel,
          he.scheduled_date AS scheduledDate, he.scheduled_time AS scheduledTime, he.status, he.report, he.price,
-         he.next_reminder_date AS nextReminderDate, a.household_id AS householdId, a.name AS animalName
+         he.next_reminder_date AS nextReminderDate, he.recurrence_interval AS recurrenceInterval,
+         he.recurrence_unit AS recurrenceUnit, a.household_id AS householdId, a.name AS animalName
        FROM health_entries he
        JOIN animals a ON a.id = he.animal_id
-       WHERE he.next_reminder_date IS NOT NULL AND he.next_reminder_date >= CURDATE()`,
+       WHERE he.next_reminder_date IS NOT NULL`,
     );
     return rows as (HealthEntry & {
       householdId: number;
@@ -214,7 +229,8 @@ export class HealthEntriesRepository {
       `SELECT
          he.id, he.animal_id AS animalId, he.type, he.custom_type_label AS customTypeLabel,
          he.scheduled_date AS scheduledDate, he.scheduled_time AS scheduledTime, he.status, he.report, he.price,
-         he.next_reminder_date AS nextReminderDate, a.name AS animalName
+         he.next_reminder_date AS nextReminderDate, he.recurrence_interval AS recurrenceInterval,
+         he.recurrence_unit AS recurrenceUnit, a.name AS animalName
        FROM health_entries he
        JOIN animals a ON a.id = he.animal_id
        WHERE a.household_id = ? AND (he.next_reminder_date IS NOT NULL OR he.status = 'prevu')

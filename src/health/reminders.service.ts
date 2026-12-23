@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
+export type RecurrenceUnit = 'jour' | 'mois';
+
 export interface VaccinationScheduleStep {
   label: string;
   targetDate: string;
@@ -34,13 +36,40 @@ export class RemindersService {
    */
   calculateNextReminderDate(
     scheduledDate: Date,
-    recurrenceMonths?: number | null,
+    interval?: number | null,
+    unit: RecurrenceUnit = 'mois',
   ): Date | null {
-    if (!recurrenceMonths || recurrenceMonths <= 0) {
+    if (!interval || interval <= 0) {
       return null;
     }
     const next = new Date(scheduledDate);
-    next.setUTCMonth(next.getUTCMonth() + recurrenceMonths);
+    if (unit === 'jour') {
+      next.setUTCDate(next.getUTCDate() + interval);
+    } else {
+      next.setUTCMonth(next.getUTCMonth() + interval);
+    }
+    return next;
+  }
+
+  /**
+   * Prochaine echeance strictement posterieure a `after`, en repetant l'intervalle depuis
+   * `from`. Utilise par le scheduler pour reprogrammer un rappel recurrent sans accumuler
+   * de retard quand l'app (ou le cron) n'a pas tourne pendant plusieurs cycles.
+   */
+  advanceReminderDate(
+    from: Date,
+    interval: number,
+    unit: RecurrenceUnit,
+    after: Date,
+  ): Date | null {
+    let next = this.calculateNextReminderDate(from, interval, unit);
+    // Garde-fou : un intervalle d'un jour sur une entree tres ancienne ne doit pas
+    // boucler indefiniment ici.
+    let guard = 0;
+    while (next && next <= after && guard < 10_000) {
+      next = this.calculateNextReminderDate(next, interval, unit);
+      guard += 1;
+    }
     return next;
   }
 
