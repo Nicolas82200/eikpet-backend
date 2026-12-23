@@ -1,6 +1,10 @@
 import {
   IsIn,
+  IsInt,
   IsISO8601,
+  Max,
+  Min,
+  IsMilitaryTime,
   IsNumber,
   IsOptional,
   IsString,
@@ -9,6 +13,7 @@ import {
 const TYPES = [
   'vaccin',
   'vermifuge',
+  'antiparasitaire',
   'rdv_veto',
   'osteo',
   'dentiste_equin',
@@ -28,6 +33,10 @@ export class CreateHealthEntryDto {
   scheduledDate!: string;
 
   @IsOptional()
+  @IsMilitaryTime()
+  scheduledTime?: string;
+
+  @IsOptional()
   @IsIn(['prevu', 'fait'])
   status?: 'prevu' | 'fait';
 
@@ -39,10 +48,19 @@ export class CreateHealthEntryDto {
   @IsNumber()
   price?: number;
 
-  /** Si fourni, le prochain rappel est calcule automatiquement (ex: 3 = tous les 3 mois). */
+  /**
+   * Rappel recurrent : repete l'echeance tous les N `recurrenceUnit` (ex: 3 + 'mois' pour un
+   * vermifuge trimestriel, 30 + 'jour' pour un antiparasitaire). Omis = echeance ponctuelle.
+   */
   @IsOptional()
-  @IsNumber()
-  recurrenceMonths?: number;
+  @IsInt()
+  @Min(1)
+  @Max(3650)
+  recurrenceInterval?: number;
+
+  @IsOptional()
+  @IsIn(['jour', 'mois'])
+  recurrenceUnit?: 'jour' | 'mois';
 
   @IsOptional()
   @IsISO8601()
