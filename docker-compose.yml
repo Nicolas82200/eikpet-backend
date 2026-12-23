@@ -10,9 +10,6 @@ services:
     image: mysql:8
     container_name: eikpet-mysql
     restart: unless-stopped
-    # ponytail: buffer pool bride a 128M pour cohabiter avec wyrdane-mysql sur
-    # le meme VPS. A remonter si la base grossit et que la RAM le permet.
-    command: --innodb-buffer-pool-size=128M
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME}
