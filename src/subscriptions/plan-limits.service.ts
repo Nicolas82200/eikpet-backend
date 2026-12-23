@@ -4,12 +4,19 @@ import { PlanLimitException, type PlanLimitCode } from './plan-limit.exception';
 import { HouseholdsRepository } from '../households/households.repository';
 import { AnimalsRepository } from '../animals/animals.repository';
 
+/**
+ * Phase de test : toutes les fonctionnalites sont ouvertes a tous les foyers, sans
+ * distinction gratuit/abonnement. Le modele economique du cahier des charges (§6) et
+ * la plomberie RevenueCat restent en place : repasser cette constante a `true` suffit
+ * a reactiver l'integralite des limites ci-dessous.
+ * Le pendant mobile est PLAN_LIMITS_ENABLED dans mobile/src/subscriptions/planLimits.ts.
+ */
+export const PLAN_LIMITS_ENABLED = false;
+
 /** Plan gratuit (cf. docs/cahier-des-charges-app-animaux.md §6). */
 const FREE_PLAN_MAX_HOUSEHOLDS = 1;
 const FREE_PLAN_MAX_ANIMALS_PER_HOUSEHOLD = 2;
 const FREE_PLAN_HEALTH_HISTORY_MONTHS = 12;
-const FREE_PLAN_NOTIFICATION_OFFSETS = [0];
-const PREMIUM_NOTIFICATION_OFFSETS = [7, 1, 0];
 
 /**
  * Garde-fous centralises pour les limites du plan gratuit. Ne pas dupliquer ces regles
@@ -25,6 +32,9 @@ export class PlanLimitsService {
 
   /** A appeler avant de creer un foyer ou de rejoindre un foyer via code d'invitation. */
   async assertCanJoinOrCreateHousehold(userId: number): Promise<void> {
+    if (!PLAN_LIMITS_ENABLED) {
+      return;
+    }
     const isPremium = await this.subscriptionsService.isUserPremium(userId);
     if (isPremium) {
       return;
@@ -39,6 +49,9 @@ export class PlanLimitsService {
   }
 
   async assertCanAddAnimal(householdId: number): Promise<void> {
+    if (!PLAN_LIMITS_ENABLED) {
+      return;
+    }
     const isPremium =
       await this.subscriptionsService.isHouseholdPremium(householdId);
     if (isPremium) {
@@ -75,6 +88,9 @@ export class PlanLimitsService {
     code: PlanLimitCode,
     message: string,
   ): Promise<void> {
+    if (!PLAN_LIMITS_ENABLED) {
+      return;
+    }
     const isPremium =
       await this.subscriptionsService.isHouseholdPremium(householdId);
     if (!isPremium) {
@@ -124,6 +140,9 @@ export class PlanLimitsService {
 
   /** Date plancher du carnet de sante visible en gratuit, ou null si aucun filtre (premium). */
   async getHealthHistoryFloorDate(householdId: number): Promise<Date | null> {
+    if (!PLAN_LIMITS_ENABLED) {
+      return null;
+    }
     const isPremium =
       await this.subscriptionsService.isHouseholdPremium(householdId);
     if (isPremium) {
@@ -132,14 +151,5 @@ export class PlanLimitsService {
     const floor = new Date();
     floor.setUTCMonth(floor.getUTCMonth() - FREE_PLAN_HEALTH_HISTORY_MONTHS);
     return floor;
-  }
-
-  /** Decalages (en jours avant l'echeance) auxquels une notification push doit etre envoyee. */
-  async getNotificationOffsets(householdId: number): Promise<number[]> {
-    const isPremium =
-      await this.subscriptionsService.isHouseholdPremium(householdId);
-    return isPremium
-      ? PREMIUM_NOTIFICATION_OFFSETS
-      : FREE_PLAN_NOTIFICATION_OFFSETS;
   }
 }

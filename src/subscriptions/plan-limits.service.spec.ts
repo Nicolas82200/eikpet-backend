@@ -1,4 +1,4 @@
-import { PlanLimitsService } from './plan-limits.service';
+import { PLAN_LIMITS_ENABLED, PlanLimitsService } from './plan-limits.service';
 import { PlanLimitException } from './plan-limit.exception';
 import type { SubscriptionsService } from './subscriptions.service';
 import type { HouseholdsRepository } from '../households/households.repository';
@@ -32,7 +32,47 @@ describe('PlanLimitsService', () => {
     );
   };
 
-  describe('assertCanJoinOrCreateHousehold', () => {
+  describe('quand les limites sont desactivees', () => {
+    const itWhenDisabled = PLAN_LIMITS_ENABLED ? it.skip : it;
+
+    itWhenDisabled(
+      'ouvre toutes les fonctionnalites a un foyer gratuit',
+      async () => {
+        const service = makeService({
+          householdsForUser: [{ id: 1 }, { id: 2 }],
+          animalsForHousehold: [{ id: 1 }, { id: 2 }, { id: 3 }],
+        });
+        await expect(
+          service.assertCanJoinOrCreateHousehold(1),
+        ).resolves.toBeUndefined();
+        await expect(service.assertCanAddAnimal(1)).resolves.toBeUndefined();
+        await expect(
+          service.assertCanUploadDocument(1),
+        ).resolves.toBeUndefined();
+        await expect(service.assertCanUsePension(1)).resolves.toBeUndefined();
+        await expect(service.assertCanUseReports(1)).resolves.toBeUndefined();
+        await expect(service.assertCanUseBudget(1)).resolves.toBeUndefined();
+        await expect(
+          service.assertCanUseRidingSessions(1),
+        ).resolves.toBeUndefined();
+        await expect(
+          service.assertCanUseProviderMap(1),
+        ).resolves.toBeUndefined();
+        await expect(
+          service.assertCanUseWeightCurve(1),
+        ).resolves.toBeUndefined();
+        await expect(service.getHealthHistoryFloorDate(1)).resolves.toBeNull();
+      },
+    );
+  });
+
+  /**
+   * Regles du modele economique (cahier des charges §6) : en sommeil tant que
+   * PLAN_LIMITS_ENABLED est a false, reactivees automatiquement avec lui.
+   */
+  const describeLimits = PLAN_LIMITS_ENABLED ? describe : describe.skip;
+
+  describeLimits('assertCanJoinOrCreateHousehold', () => {
     it('autorise un utilisateur gratuit sans foyer', async () => {
       const service = makeService({ householdsForUser: [] });
       await expect(
@@ -58,7 +98,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanAddAnimal', () => {
+  describeLimits('assertCanAddAnimal', () => {
     it('autorise l ajout tant que le foyer gratuit a moins de 2 animaux', async () => {
       const service = makeService({ animalsForHousehold: [{ id: 1 }] });
       await expect(service.assertCanAddAnimal(1)).resolves.toBeUndefined();
@@ -82,7 +122,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUploadDocument', () => {
+  describeLimits('assertCanUploadDocument', () => {
     it('bloque tout document sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUploadDocument(1)).rejects.toThrow(
@@ -96,7 +136,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUsePension', () => {
+  describeLimits('assertCanUsePension', () => {
     it('bloque le suivi de pension sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUsePension(1)).rejects.toThrow(
@@ -110,7 +150,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUseReports', () => {
+  describeLimits('assertCanUseReports', () => {
     it('bloque l historique consolide sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUseReports(1)).rejects.toThrow(
@@ -124,7 +164,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUseBudget', () => {
+  describeLimits('assertCanUseBudget', () => {
     it('bloque le suivi budgetaire sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUseBudget(1)).rejects.toThrow(
@@ -138,7 +178,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUseRidingSessions', () => {
+  describeLimits('assertCanUseRidingSessions', () => {
     it('bloque les seances chevaux sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUseRidingSessions(1)).rejects.toThrow(
@@ -154,7 +194,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUseProviderMap', () => {
+  describeLimits('assertCanUseProviderMap', () => {
     it('bloque la carte des intervenants sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUseProviderMap(1)).rejects.toThrow(
@@ -168,7 +208,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('assertCanUseWeightCurve', () => {
+  describeLimits('assertCanUseWeightCurve', () => {
     it('bloque la courbe de poids sur un foyer gratuit', async () => {
       const service = makeService({});
       await expect(service.assertCanUseWeightCurve(1)).rejects.toThrow(
@@ -182,7 +222,7 @@ describe('PlanLimitsService', () => {
     });
   });
 
-  describe('getHealthHistoryFloorDate', () => {
+  describeLimits('getHealthHistoryFloorDate', () => {
     it('renvoie null (pas de filtre) pour un foyer premium', async () => {
       const service = makeService({ isHouseholdPremium: true });
       await expect(service.getHealthHistoryFloorDate(1)).resolves.toBeNull();
@@ -196,20 +236,6 @@ describe('PlanLimitsService', () => {
       expected.setUTCMonth(expected.getUTCMonth() - 12);
       expect(floor!.getUTCFullYear()).toBe(expected.getUTCFullYear());
       expect(floor!.getUTCMonth()).toBe(expected.getUTCMonth());
-    });
-  });
-
-  describe('getNotificationOffsets', () => {
-    it('renvoie uniquement le jour J pour un foyer gratuit', async () => {
-      const service = makeService({});
-      await expect(service.getNotificationOffsets(1)).resolves.toEqual([0]);
-    });
-
-    it('renvoie J-7/J-1/J0 pour un foyer premium', async () => {
-      const service = makeService({ isHouseholdPremium: true });
-      await expect(service.getNotificationOffsets(1)).resolves.toEqual([
-        7, 1, 0,
-      ]);
     });
   });
 });
