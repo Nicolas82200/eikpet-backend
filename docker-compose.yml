@@ -1,0 +1,42 @@
+services:
+  eikpet-mysql:
+    image: mysql:8
+    container_name: eikpet-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: eikpet
+      MYSQL_USER: eikpet
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - eikpet-mysql-data:/var/lib/mysql
+    networks:
+      - eikpet-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  eikpet-backend:
+    build: .
+    container_name: eikpet-backend
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      eikpet-mysql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - eikpet-storage:/app/storage
+    networks:
+      - eikpet-net
+
+networks:
+  eikpet-net:
+    driver: bridge
+
+volumes:
+  eikpet-mysql-data:
+  eikpet-storage:
