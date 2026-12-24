@@ -1,73 +1,42 @@
-# Stack de production EikPet — /var/www/eikpet-backend sur le VPS.
-# Usage : docker compose up -d --build
-#
-# Stack volontairement separee de celle de Wyrdane (conteneurs, reseau et
-# volume distincts) : un `docker compose down -v` sur l'un ne touche pas
-# l'autre. Seul Nginx est partage, en reverse proxy devant les deux.
-
 services:
-  mysql:
+  eikpet-mysql:
     image: mysql:8
     container_name: eikpet-mysql
     restart: unless-stopped
-    # ponytail: buffer pool bride a 128M pour cohabiter avec wyrdane-mysql sur
-    # le meme VPS. A remonter si la base grossit et que la RAM le permet.
-    command: --innodb-buffer-pool-size=128M
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${DB_NAME}
-      MYSQL_USER: ${DB_USER}
+      MYSQL_DATABASE: eikpet
+      MYSQL_USER: eikpet
       MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
     volumes:
-      - mysql_data:/var/lib/mysql
-    # Aucun port publie : la base n'est joignable que par le service api via le
-    # reseau interne Docker. Pour un shell SQL : docker compose exec mysql mysql -u root -p
+      - eikpet-mysql-data:/var/lib/mysql
+    networks:
+      - eikpet-net
     healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-u', 'root', '-p${MYSQL_ROOT_PASSWORD}']
-      interval: 10s
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_PASSWORD}"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: eikpet-api
+  eikpet-backend:
+    build: .
+    container_name: eikpet-backend
     restart: unless-stopped
+    env_file: .env
     depends_on:
-      mysql:
+      eikpet-mysql:
         condition: service_healthy
-    environment:
-      NODE_ENV: production
-      PORT: 3000
-      DB_HOST: mysql # nom du service = resolution DNS interne Docker
-      DB_PORT: 3306
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_NAME: ${DB_NAME}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
-      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
-      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-30d}
-      DOCUMENTS_STORAGE_PATH: /app/storage/documents
-      PHOTOS_STORAGE_PATH: /app/storage/photos
-      # Toute variable absente de ce bloc n'atteint jamais le conteneur, meme
-      # presente dans le .env : il faut la declarer ici aussi.
-      FCM_PROJECT_ID: ${FCM_PROJECT_ID}
-      FCM_CLIENT_EMAIL: ${FCM_CLIENT_EMAIL}
-      FCM_PRIVATE_KEY: ${FCM_PRIVATE_KEY}
-      BREVO_API_KEY: ${BREVO_API_KEY}
-      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL}
-      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME}
-      REVENUECAT_WEBHOOK_SECRET: ${REVENUECAT_WEBHOOK_SECRET}
-      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
-    volumes:
-      - storage_data:/app/storage
     ports:
-      # 3001 cote hote : le 3000 est deja pris par l'API Wyrdane.
-      # Expose uniquement sur localhost, Nginx fait le proxy.
-      - '127.0.0.1:3001:3000'
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - eikpet-storage:/app/storage
+    networks:
+      - eikpet-net
+
+networks:
+  eikpet-net:
+    driver: bridge
 
 volumes:
-  mysql_data:
-  storage_data:
+  eikpet-mysql-data:
+  eikpet-storage:
